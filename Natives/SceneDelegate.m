@@ -1,8 +1,13 @@
 #import "SceneDelegate.h"
 #import "ios_uikit_bridge.h"
 #import "utils.h"
+#import "installer/modpack/ModrinthAPI.h"
+#import "MinecraftResourceDownloadTask.h"
 
 extern UIWindow *mainWindow;
+
+// Ply: keep the auto-import download task alive while its downloads finish
+static MinecraftResourceDownloadTask *plyAutoImportTask;
 
 @interface SceneDelegate ()
 
@@ -18,6 +23,46 @@ extern UIWindow *mainWindow;
     mainWindow = self.window;
     launchInitialViewController(self.window);
     [self.window makeKeyAndVisible];
+    [self plyAutoImportModpackIfFirstLaunch];
+}
+
+// Ply: on first launch, import the bundled Create: Fly High modpack in the background
+- (void)plyAutoImportModpackIfFirstLaunch {
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"ply_modpack_imported"]) {
+        return;
+    }
+    NSString *mrpackPath = [[NSBundle mainBundle] pathForResource:@"create-fly-high" ofType:@"mrpack"];
+    if (!mrpackPath) {
+        NSLog(@"[PlyAutoImport] create-fly-high.mrpack not found in bundle");
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *tmpPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"create-fly-high.mrpack"];
+        [fm removeItemAtPath:tmpPath error:nil];
+        if (![fm copyItemAtPath:mrpackPath toPath:tmpPath error:nil]) {
+            NSLog(@"[PlyAutoImport] failed to copy mrpack to temp");
+            return;
+        }
+        // Profile icon: reuse the bundled app icon so the created profile has a valid icon
+        NSString *iconSrc = [[NSBundle mainBundle] pathForResource:@"AppIcon60x60@2x" ofType:@"png"];
+        if (iconSrc) {
+            [fm copyItemAtPath:iconSrc toPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"icon.png"] error:nil];
+        }
+        __block BOOL failed = NO;
+        plyAutoImportTask = [MinecraftResourceDownloadTask new];
+        plyAutoImportTask.handleError = ^{
+            failed = YES;
+        };
+        ModrinthAPI *api = [[ModrinthAPI alloc] initWithURL:@"https://api.modrinth.com/v2"];
+        NSString *destPath = [NSString stringWithFormat:@"%s/custom_gamedir/create_fly_high", getenv("GAME_DIR")];
+        [api downloader:plyAutoImportTask submitDownloadTasksFromPackage:tmpPath toPath:destPath];
+        if (!failed) {
+            [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"ply_modpack_imported"];
+            [[NSUserDefaults standardUserDefaults] synchronize];
+            NSLog(@"[PlyAutoImport] Create: Fly High import submitted");
+        }
+    });
 }
 
 
