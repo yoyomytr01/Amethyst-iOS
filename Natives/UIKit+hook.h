@@ -20,7 +20,11 @@ extern NSNotificationName UIPresentationControllerPresentationTransitionWillBegi
 @end
 
 // private functions
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
 extern BOOL _UISolariumEnabled(void) __attribute__((weak_import));
+#else
+static inline BOOL _UISolariumEnabled(void) { return NO; }
+#endif
 
 @interface UIBarButtonItem(private)
 - (UIView *)view;
