@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <libgen.h>
 #include <spawn.h>
+#include <mach/mach.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
