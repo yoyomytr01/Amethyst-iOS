@@ -13,7 +13,12 @@ jobs:
           submodules: recursive
 
       - name: Install build tools
-        run: brew install make ldid cmake
+        run: |
+          command -v cmake || brew install cmake
+          brew install make ldid || true
+          gmake --version
+          command -v ldid
+          cmake --version
 
       - uses: actions/setup-java@v4
         with:
