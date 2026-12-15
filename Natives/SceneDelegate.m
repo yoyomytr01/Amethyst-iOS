@@ -3,6 +3,7 @@
 #import "utils.h"
 #import "installer/modpack/ModrinthAPI.h"
 #import "MinecraftResourceDownloadTask.h"
+#import "PLProfiles.h"
 
 extern UIWindow *mainWindow;
 
@@ -26,8 +27,40 @@ static MinecraftResourceDownloadTask *plyAutoImportTask;
     [self plyAutoImportModpackIfFirstLaunch];
 }
 
+// Ply: profiles created by earlier builds used the wrong NeoForge version id
+// ("<minecraft>-neoforge-<version>"); the NeoForge installer generates
+// "neoforge-<version>", so rewrite the stored id once (idempotent)
+- (void)plyFixNeoForgeProfileVersionId {
+    NSMutableDictionary *profiles = PLProfiles.current.profiles;
+    NSDictionary *profile = profiles[@"Create: Fly High"];
+    if (![profile isKindOfClass:[NSDictionary class]]) {
+        return;
+    }
+    NSString *versionId = profile[@"lastVersionId"];
+    if (![versionId isKindOfClass:[NSString class]]) {
+        return;
+    }
+    NSRange marker = [versionId rangeOfString:@"-neoforge-"];
+    if (marker.location == NSNotFound) {
+        return;
+    }
+    NSString *neoforgeVersion = [versionId substringFromIndex:marker.location + marker.length];
+    NSMutableDictionary *fixedProfile = [profile mutableCopy];
+    fixedProfile[@"lastVersionId"] = [NSString stringWithFormat:@"neoforge-%@", neoforgeVersion];
+    if ([profiles isKindOfClass:[NSMutableDictionary class]]) {
+        profiles[@"Create: Fly High"] = fixedProfile;
+    } else {
+        NSMutableDictionary *mutableProfiles = [profiles mutableCopy];
+        mutableProfiles[@"Create: Fly High"] = fixedProfile;
+        PLProfiles.current.profileDict[@"profiles"] = mutableProfiles;
+    }
+    [PLProfiles.current save];
+    NSLog(@"[PlyAutoImport] fixed NeoForge profile version id: %@ -> neoforge-%@", versionId, neoforgeVersion);
+}
+
 // Ply: on first launch, import the bundled Create: Fly High modpack in the background
 - (void)plyAutoImportModpackIfFirstLaunch {
+    [self plyFixNeoForgeProfileVersionId];
     if ([[NSUserDefaults standardUserDefaults] boolForKey:@"ply_modpack_imported"]) {
         return;
     }
