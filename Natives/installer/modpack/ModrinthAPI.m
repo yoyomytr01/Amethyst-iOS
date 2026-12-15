@@ -136,17 +136,41 @@
     }
     // TODO: automation for Forge
 
-    // Create profile
+    // Create profile (Ply: tolerate missing loader id / icon instead of
+    // crashing on a nil dictionary-literal value, and apply the mutation
+    // on the main thread so it cannot race the profiles UI)
     NSString *tmpIconPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"icon.png"];
-    PLProfiles.current.profiles[indexDict[@"name"]] = @{
-        @"gameDir": [NSString stringWithFormat:@"./custom_gamedir/%@", destPath.lastPathComponent],
-        @"name": indexDict[@"name"],
-        @"lastVersionId": depInfo[@"id"],
-        @"icon": [NSString stringWithFormat:@"data:image/png;base64,%@",
-            [[NSData dataWithContentsOfFile:tmpIconPath]
-            base64EncodedStringWithOptions:0]]
-    }.mutableCopy;
-    PLProfiles.current.selectedProfileName = indexDict[@"name"];
+    NSString *profileName = indexDict[@"name"];
+    if (profileName.length == 0) {
+        profileName = destPath.lastPathComponent;
+    }
+    NSMutableDictionary *newProfile = [NSMutableDictionary new];
+    if (profileName.length > 0) {
+        newProfile[@"gameDir"] = [NSString stringWithFormat:@"./custom_gamedir/%@", destPath.lastPathComponent];
+        newProfile[@"name"] = profileName;
+        newProfile[@"lastVersionId"] = depInfo[@"id"] ?: indexDict[@"dependencies"][@"minecraft"] ?: @"latest-release";
+        NSData *iconData = [NSData dataWithContentsOfFile:tmpIconPath];
+        if (iconData) {
+            newProfile[@"icon"] = [NSString stringWithFormat:@"data:image/png;base64,%@", [iconData base64EncodedStringWithOptions:0]];
+        }
+    }
+    void (^applyProfile)(void) = ^{
+        NSMutableDictionary *profiles = PLProfiles.current.profiles;
+        if (![profiles isKindOfClass:[NSMutableDictionary class]]) {
+            profiles = profiles ? [profiles mutableCopy] : [NSMutableDictionary new];
+            PLProfiles.current.profileDict[@"profiles"] = profiles;
+        }
+        if (profileName.length > 0) {
+            profiles[profileName] = newProfile;
+            PLProfiles.current.selectedProfileName = profileName;
+            [PLProfiles.current save];
+        }
+    };
+    if ([NSThread isMainThread]) {
+        applyProfile();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), applyProfile);
+    }
 }
 
 @end

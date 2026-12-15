@@ -55,8 +55,20 @@ static MinecraftResourceDownloadTask *plyAutoImportTask;
             failed = YES;
         };
         ModrinthAPI *api = [[ModrinthAPI alloc] initWithURL:@"https://api.modrinth.com/v2"];
-        NSString *destPath = [NSString stringWithFormat:@"%s/custom_gamedir/create_fly_high", getenv("GAME_DIR")];
-        [api downloader:plyAutoImportTask submitDownloadTasksFromPackage:tmpPath toPath:destPath];
+        const char *gameDir = getenv("GAME_DIR");
+        if (!gameDir) {
+            NSLog(@"[PlyAutoImport] GAME_DIR is not set, skipping import");
+            return;
+        }
+        NSString *destPath = [NSString stringWithFormat:@"%s/custom_gamedir/create_fly_high", gameDir];
+        [plyAutoImportTask prepareForDownload];
+        @try {
+            [api downloader:plyAutoImportTask submitDownloadTasksFromPackage:tmpPath toPath:destPath];
+        } @catch (NSException *exception) {
+            // Auto-import must never take the launcher down with it
+            NSLog(@"[PlyAutoImport] import failed with exception %@: %@", exception.name, exception.reason);
+            failed = YES;
+        }
         if (!failed) {
             [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"ply_modpack_imported"];
             [[NSUserDefaults standardUserDefaults] synchronize];

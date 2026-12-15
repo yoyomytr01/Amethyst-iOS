@@ -15,8 +15,8 @@ static PLProfiles* current;
             @"(Default)": @{
                 @"name": @"(Default)",
                 @"lastVersionId": @"latest-release"
-            }
-        },
+            }.mutableCopy
+        }.mutableCopy,
         @"selectedProfile": @"(Default)"
     }.mutableCopy;
 }
